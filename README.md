@@ -1,11 +1,11 @@
 # sync-backup
 
-A small Python script that archives a backup folder using 7-Zip with a timestamp and keeps only the latest copies.
+A small Python script that uses 7-Zip to archive a source folder, either each subfolder separately or as a whole, with a timestamp, and keeps only the latest copies.
 This repository is primarily intended to showcase my work and development process.
 
 ## Why I built it
 
-I wanted a recent copy of my backup partition on another device, in case something happens to my computer. Instead of syncing the whole folder, this script archives it with a timestamp, keeps only the latest copies, and lets [Syncthing](https://syncthing.net/) send them over.
+I wanted a recent copy of my backup partition on another device, in case something happens to my computer. Instead of syncing the whole folder, this script archives each pendrive's folder with a timestamp, keeps only the latest copies, and lets [Syncthing](https://syncthing.net/) send them over.
 
 ## How it evolved
 
@@ -13,14 +13,19 @@ I wanted a recent copy of my backup partition on another device, in case somethi
 2. Paths moved to `config.ini`, so I can change them without touching the code.
 3. The default dropped to 3 copies, since my backup folder is about 10 GB.
 4. Switched archive creation from `shutil.make_archive` to 7-Zip (`7z.exe` / `7za.exe`) for faster multi-threaded backups.
+5. One archive history per subfolder (one per pendrive) instead of a single zip of everything.
+6. The default dropped to 1 copy per folder.
+7. Added `PER_FOLDER` to switch between per-folder and whole-directory backups.
 
 ## Features
 
+- **Two modes:** one history per subfolder, or a single archive of the whole `source`
 - **Dated archives**, such as `backup_2026-12-25_15-17-07.zip`
-- **Automatic rotation:** keeps the newest 3 by default
+- **Automatic rotation:** keeps only the newest copy in each history by default
 - **7-Zip backend:** auto-detects `7z` / `7za` in `PATH` or standard Windows install paths
 - **Sync-friendly:** each archive is built in `_backup_temp` outside the destination folder, then moved in with `replace()`
-- **Integrity & safety checks:** stops if the source is missing or empty, if the destination is inside the source, if 7-Zip fails, or if the resulting archive is missing or empty
+- **Safety checks:** stops if the source is missing or empty, or if the destination is inside the source
+- **Failure isolation:** empty folders are skipped, and if one folder fails, the others are still backed up
 
 ## How to run it
 
@@ -37,8 +42,29 @@ Create a `config.ini` file next to `main.py`. It is listed in `.gitignore`, so y
 
 ```ini
 [paths]
-source = D:\Backups
-destination = D:\backups-history
+source = K:\00 BACKUPS
+destination = K:\backups-history
+```
+
+### Choose a mode
+
+Set `PER_FOLDER` at the top of [`main.py`](main.py).
+
+| Mode                 | `PER_FOLDER` | Archives are saved in        | Files directly in `source` |
+| -------------------- | ------------ | ---------------------------- | -------------------------- |
+| Per folder (default) | `True`       | `destination\<folder name>\` | Not included               |
+| Whole directory      | `False`      | `destination\`               | Included                   |
+
+Switching modes does not delete the other mode's archives, so remove those by hand.
+
+Per-folder layout:
+
+```text
+K:\00 BACKUPS\              K:\backups-history\
+├── BLUEBERRY-USB\          ├── BLUEBERRY-USB\
+│                           │   └── backup_2026-12-25_15-17-07.zip
+└── HIPPO-USB\              └── HIPPO-USB\
+                                └── backup_2026-12-25_15-17-09.zip
 ```
 
 ### Run
@@ -48,8 +74,8 @@ python main.py
 ```
 
 ```text
-Created: D:\backups-history\backup_2026-12-25_15-17-07.zip
-Deleted: backup_2026-12-04_15-00-00.zip
+Created: K:\backups-history\BLUEBERRY-USB\backup_2026-12-25_15-17-07.zip
+Deleted: BLUEBERRY-USB/backup_2026-12-04_15-00-00.zip
 ```
 
 The `Deleted` line appears only once there are more archives than the limit.
@@ -60,13 +86,14 @@ Edit these constants at the top of [`main.py`](main.py):
 
 | Constant            | Default   | Description                                                                     |
 | ------------------- | --------- | ------------------------------------------------------------------------------- |
-| `MAX_BACKUPS`       | `3`       | Number of archives to keep (1 or more)                                          |
+| `PER_FOLDER`        | `True`    | `True` for one history per subfolder, `False` for the whole directory           |
+| `MAX_BACKUPS`       | `1`       | Archives to keep in each history (1 or more)                                    |
 | `PREFIX`            | `backup_` | Filename prefix. Rotation only deletes `.zip` files that start with it          |
-| `SEVEN_ZIP_LEVEL`   | `"1"`     | 7-Zip compression level (`0` = store, `1` = fastest, `5` = normal, `9` = ultra) |
+| `SEVEN_ZIP_LEVEL`   | `"5"`     | 7-Zip compression level (`0` = store, `1` = fastest, `5` = normal, `9` = ultra) |
 | `SEVEN_ZIP_THREADS` | `"on"`    | 7-Zip thread count (`"on"` or a thread count string such as `"4"`)              |
 
 > [!NOTE]
-> Every run creates a full archive. Allow free space for `MAX_BACKUPS + 1` copies on the computer (plus temporary space in `_backup_temp` next to `destination`).
+> Every run creates full archives. Allow free space for all kept copies, plus one extra copy of the largest archive while it is being built in `_backup_temp` (next to `destination`).
 
 ## Automate it
 
@@ -84,10 +111,10 @@ With `pythonw.exe` you won't see messages, so check **Last Run Result** in Task 
 
 ```bash
 pip install pyinstaller
-pyinstaller --onefile --noconsole --name backups-history main.py
+pyinstaller --onefile --noconsole --name sync-backup main.py
 ```
 
-Copy `config.ini` next to the generated `dist/backups-history.exe`.
+Copy `config.ini` next to the generated `dist/sync-backup.exe`.
 
 ## Sync with Syncthing
 

@@ -6,9 +6,10 @@ import shutil
 import subprocess
 import sys
 
-MAX_BACKUPS = 3  # default is 3, must be 1 or more (or def validate raises systemExit)
+PER_FOLDER = True  # True: one zip per subfolder, False: one zip of the whole source
+MAX_BACKUPS = 1  # per history, must be 1 or more (or def validate raises systemExit)
 PREFIX = "backup_"  # "backup_2026-12-25_15-17-07.zip"
-SEVEN_ZIP_LEVEL = "1"  # 0=store, 1=fastest, 5=normal, 9=ultra
+SEVEN_ZIP_LEVEL = "5"  # 0=store, 1=fastest, 5=normal, 9=ultra
 SEVEN_ZIP_THREADS = "on"  # "on" or integer string like "4"
 
 isFrozen = getattr(sys, "frozen", False)
@@ -55,13 +56,13 @@ def findSevenZip() -> Path:
     )
 
 
-def createBackup(source: Path, destination: Path) -> Path:
+def createBackup(source: Path, destination: Path, temp_dir: Path) -> Path:
     # YYYY-MM-DD_HH-MM-SS time format
     # zip is made outside the destination so Syncthing never sends a partial zip
+    # destination is where this history lives: the root or backups-history/NAME
     seven_zip = findSevenZip()
     destination.mkdir(parents=True, exist_ok=True)
     zip_name = PREFIX + datetime.now().strftime("%Y-%m-%d_%H-%M-%S") + ".zip"
-    temp_dir = destination.parent / "_backup_temp"
     temp_dir.mkdir(exist_ok=True)
     temp_zip = temp_dir / zip_name
     final_zip = destination / zip_name
@@ -84,6 +85,7 @@ def createBackup(source: Path, destination: Path) -> Path:
             cwd=source,
             capture_output=True,
             text=True,
+            errors="replace",
             check=False,
             creationflags=creationflags,
         )
@@ -105,11 +107,43 @@ def deleteOldBackups(destination: Path):
     backups = sorted(destination.glob(f"{PREFIX}*.zip"))
     for old in backups[:-MAX_BACKUPS]:
         old.unlink()
-        print(f"Deleted: {old.name}")
+        print(f"Deleted: {destination.name}/{old.name}")
+
+
+def backupFolders(source: Path, destination: Path, temp_dir: Path):
+    # one zip history per folder inside source (one folder per pendrive)
+    folders = sorted(p for p in source.iterdir() if p.is_dir())
+    if not folders:
+        raise SystemExit(f"error: No folders to back up in: {source}")
+
+    failed = []
+    for folder in folders:
+        try:
+            if not any(folder.iterdir()):
+                print(f"Skipped (empty): {folder.name}")
+                continue
+            history = destination / folder.name
+            print(f"Created: {createBackup(folder, history, temp_dir)}")
+            deleteOldBackups(history)  # only runs if the new zip succeeded
+        except (OSError, RuntimeError) as e:
+            print(f"Failed: {folder.name}: {e}")
+            failed.append(folder.name)
+
+    if failed:  # non-zero exit code so Task Scheduler shows the failure
+        raise SystemExit(f"error: Backup failed for: {', '.join(failed)}")
+
+
+def backupWhole(source: Path, destination: Path, temp_dir: Path):
+    # a single zip history for the entire source folder
+    print(f"Created: {createBackup(source, destination, temp_dir)}")
+    deleteOldBackups(destination)  # only runs if the new zip succeeded
 
 
 if __name__ == "__main__":
     source, destination = readPaths()
     validate(source, destination)
-    print(f"Created: {createBackup(source, destination)}")
-    deleteOldBackups(destination)  # only runs if the new zip succeeded
+    temp_dir = destination.parent / "_backup_temp"  # outside the synced folder
+    if PER_FOLDER:
+        backupFolders(source, destination, temp_dir)
+    else:
+        backupWhole(source, destination, temp_dir)
