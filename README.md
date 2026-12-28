@@ -24,7 +24,7 @@ I wanted a recent copy of my backup partition on another device, in case somethi
 - **Automatic rotation:** keeps only the newest copy in each history by default
 - **7-Zip backend:** auto-detects `7z` / `7za` in `PATH` or standard Windows install paths
 - **Sync-friendly:** each archive is built in `_backup_temp` outside the destination folder, then moved in with `replace()`
-- **Safety checks:** stops if the source is missing or empty, or if the destination is inside the source
+- **Safety checks:** validates the settings and paths before running: paths must be absolute, the source must exist and not be empty, and the source, destination and temporary folder must not overlap dangerously
 - **Failure isolation:** empty folders are skipped, and if one folder fails, the others are still backed up
 
 ## How to run it
@@ -39,6 +39,7 @@ I wanted a recent copy of my backup partition on another device, in case somethi
 ### Configure
 
 Create a `config.ini` file next to `main.py`. It is listed in `.gitignore`, so your local paths are not committed.
+Both paths must be absolute, and `destination` can't be a drive root such as `G:\`.
 
 ```ini
 [paths]
@@ -89,8 +90,8 @@ Edit these constants at the top of [`main.py`](main.py):
 | `PER_FOLDER`        | `True`    | `True` for one history per subfolder, `False` for the whole directory           |
 | `MAX_BACKUPS`       | `1`       | Archives to keep in each history (1 or more)                                    |
 | `PREFIX`            | `backup_` | Filename prefix. Rotation only deletes `.zip` files that start with it          |
-| `SEVEN_ZIP_LEVEL`   | `"5"`     | 7-Zip compression level (`0` = store, `1` = fastest, `5` = normal, `9` = ultra) |
-| `SEVEN_ZIP_THREADS` | `"on"`    | 7-Zip thread count (`"on"` or a thread count string such as `"4"`)              |
+| `SZIP_LEVEL`        | `"5"`     | 7-Zip compression level (`0` = store, `1` = fastest, `5` = normal, `9` = ultra) |
+| `SZIP_THREADS`      | `"on"`    | 7-Zip thread count (`"on"` or a positive number as a string, such as `"4"`)     |
 
 > [!NOTE]
 > Every run creates full archives. Allow free space for all kept copies, plus one extra copy of the largest archive while it is being built in `_backup_temp` (next to `destination`).
