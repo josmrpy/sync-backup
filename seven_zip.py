@@ -32,6 +32,7 @@ def create_zip(
     output: Path,
     compression_level: str = "5",
     threads: str = "on",
+    exclude: tuple[str, ...] = (),
 ) -> None:
     executable = find_executable()
 
@@ -44,6 +45,7 @@ def create_zip(
         "-bb0",
         str(output),
         ".",
+        *(f"-x!{name}" for name in exclude),  # sin "r": solo el primer nivel
     ]
 
     creationflags = (

@@ -62,7 +62,9 @@ def validate(source: Path, destination: Path, temp_dir: Path):
         abort("Temp folder would be inside the destination. Don't use a drive root.")
 
 
-def createBackup(source: Path, destination: Path, temp_dir: Path) -> Path:
+def createBackup(
+    source: Path, destination: Path, temp_dir: Path, exclude: tuple[str, ...] = ()
+) -> Path:
     # zip is made outside the synced destination
     destination.mkdir(parents=True, exist_ok=True)
     zip_name = PREFIX + datetime.now().strftime("%Y-%m-%d_%H-%M-%S") + ".zip"
@@ -71,7 +73,7 @@ def createBackup(source: Path, destination: Path, temp_dir: Path) -> Path:
     final_zip = destination / zip_name
 
     try:
-        create_zip(source, temp_zip, SZIP_LEVEL, SZIP_THREADS)
+        create_zip(source, temp_zip, SZIP_LEVEL, SZIP_THREADS, exclude)
         if not temp_zip.exists() or temp_zip.stat().st_size == 0:
             raise RuntimeError("Backup zip is empty or missing.")
         temp_zip.replace(final_zip)
@@ -90,7 +92,9 @@ def deleteOldBackups(destination: Path):
 
 def backupFolders(source: Path, destination: Path, temp_dir: Path):
     # one zip history per folder inside source (one folder per pendrive)
-    folders = sorted(p for p in source.iterdir() if p.is_dir())
+    folders = sorted(
+        p for p in source.iterdir() if p.is_dir() and not p.name.startswith("_")
+    )
     if not folders:
         abort(f"No folders to back up in: {source}")
 
@@ -113,7 +117,13 @@ def backupFolders(source: Path, destination: Path, temp_dir: Path):
 
 def backupWhole(source: Path, destination: Path, temp_dir: Path):
     # a single zip history for the entire source folder
-    print(f"Created: {createBackup(source, destination, temp_dir)}")
+    items = list(source.iterdir())
+    excluded = tuple(p.name for p in items if p.is_dir() and p.name.startswith("_"))
+
+    if len(excluded) == len(items):  # an empty zip would replace a good backup
+        abort(f"Nothing to back up in: {source}")
+
+    print(f"Created: {createBackup(source, destination, temp_dir, excluded)}")
     deleteOldBackups(destination)  # * only runs if the new zip succeeded
 
 

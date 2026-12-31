@@ -16,10 +16,12 @@ I wanted a recent copy of my backup partition on another device, in case somethi
 5. One archive history per subfolder (one per pendrive) instead of a single zip of everything.
 6. The default dropped to 1 copy per folder.
 7. Added `PER_FOLDER` to switch between per-folder and whole-directory backups.
+8. Top-level folders starting with `_` are now skipped in both modes.
 
 ## Features
 
 - **Two modes:** one history per subfolder, or a single archive of the whole `source`
+- **Skip folders with `_`:** in both modes, top-level folders in `source` whose names start with `_` (such as `_manual_backup`) are not backed up by the script
 - **Dated archives**, such as `backup_2026-12-25_15-17-07.zip`
 - **Automatic rotation:** keeps only the newest copy in each history by default
 - **7-Zip backend:** auto-detects `7z` / `7za` in `PATH` or standard Windows install paths
@@ -51,12 +53,15 @@ destination = K:\backups-history
 
 Set `PER_FOLDER` at the top of [`main.py`](main.py).
 
-| Mode                 | `PER_FOLDER` | Archives are saved in        | Files directly in `source` |
-| -------------------- | ------------ | ---------------------------- | -------------------------- |
-| Per folder (default) | `True`       | `destination\<folder name>\` | Not included               |
-| Whole directory      | `False`      | `destination\`               | Included                   |
+| Mode                 | `PER_FOLDER` | Archives are saved in        | Files directly in `source` | Folders starting with `_` |
+| -------------------- | ------------ | ---------------------------- | -------------------------- | ------------------------- |
+| Per folder (default) | `True`       | `destination\<folder name>\` | Not included               | Skipped                   |
+| Whole directory      | `False`      | `destination\`               | Included                   | Skipped                   |
 
 Switching modes does not delete the other mode's archives, so remove those by hand.
+
+> [!IMPORTANT]
+> Skipped folders are **not backed up**. If you need a copy of them, make it yourself.
 
 Per-folder layout:
 
